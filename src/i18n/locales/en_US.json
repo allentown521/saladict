@@ -51,6 +51,8 @@
                 "auto_start": "Auto Startup",
                 "hide_dock_icon": "Hide Dock Icon",
                 "show_icon_when_text_is_selected": "Show icon when text is selected",
+                "auto_translate_selection": "Open the translation window and translate selected text automatically",
+                "auto_translate_selection_pinned_only": "Only when the translation window is pinned",
                 "show_icon_when_text_is_selected_tip": "This is an experimental feature, more recommended using PopClip, SnipDo",
                 "check_update": "Check Update",
                 "server_port": "Listening Port",
