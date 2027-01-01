@@ -303,7 +303,6 @@ jobs:
             - name: install dependencies
               run: |
                   rustup target add ${{ matrix.target }}
-                  rustup toolchain install --force-non-host ${{ matrix.toolchain }}
             - name: Setup pnpm
               uses: pnpm/action-setup@v4
               with:
@@ -376,7 +375,6 @@ jobs:
             - name: install dependencies
               run: |
                   rustup target add ${{ matrix.target }}
-                  rustup toolchain install --force-non-host ${{ matrix.toolchain }}
             - name: Setup pnpm
               uses: pnpm/action-setup@v4
               with:

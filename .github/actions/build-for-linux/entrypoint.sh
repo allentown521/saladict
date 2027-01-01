@@ -6,7 +6,6 @@ export PATH=$(pwd)/node-v19.8.1-linux-x64/bin:$PATH
 npm install pnpm@9 -g
 
 rustup target add "$INPUT_TARGET"
-rustup toolchain install --force-non-host "$INPUT_TOOLCHAIN"
 
 if [ "$INPUT_TARGET" = "x86_64-unknown-linux-gnu" ]; then
     apt-get update
