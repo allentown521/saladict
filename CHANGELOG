@@ -1,6 +1,5 @@
-## 4.0.2 (2026-08-08)
+## 4.1.0 (2027-01-01)
 
-### Bugs fixed:
+### feat:
 
--   fix bing translate not working
--   fix deepseek model name
+- change domain from saladict.net to saladict.com
