@@ -1,4 +1,6 @@
 #!/bin/bash
+set -e
+export DEBIAN_FRONTEND=noninteractive
 
 wget https://nodejs.org/dist/v19.8.1/node-v19.8.1-linux-x64.tar.xz
 tar -Jxvf ./node-v19.8.1-linux-x64.tar.xz
