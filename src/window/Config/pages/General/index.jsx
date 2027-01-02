@@ -37,6 +37,11 @@ export default function General() {
         'show_icon_when_text_is_selected',
         false
     );
+    const [autoTranslateSelection, setAutoTranslateSelection] = useConfig('auto_translate_selection', false);
+    const [autoTranslatePinnedOnly, setAutoTranslatePinnedOnly] = useConfig(
+        'auto_translate_selection_pinned_only',
+        true
+    );
     const [hideDockIcon, setHideDockIcon] = useConfig('hide_dock_icon', true);
     const toastStyle = useToastStyle();
     const { t, i18n } = useTranslation();
@@ -114,6 +119,33 @@ export default function General() {
                             />
                         </div>
                     )}
+                    {osType !== 'Linux' && !isAppStore && autoTranslateSelection !== null &&
+                        autoTranslatePinnedOnly !== null && (
+                            <div role='group' aria-labelledby='auto-translate-selection-label'>
+                                <div className='config-item'>
+                                    <h3 id='auto-translate-selection-label'>
+                                        {t('config.general.auto_translate_selection')}
+                                    </h3>
+                                    <Switch
+                                        aria-labelledby='auto-translate-selection-label'
+                                        isSelected={autoTranslateSelection}
+                                        onValueChange={setAutoTranslateSelection}
+                                    />
+                                </div>
+                                <div className='ml-6 mt-1 mb-2 flex items-center justify-between gap-3 rounded-r-lg border-l-2 border-default-400 bg-default-100 py-2 pl-4 pr-2'>
+                                    <span className={autoTranslateSelection ? 'text-sm text-foreground' : 'text-sm text-default-500'}>
+                                        {t('config.general.auto_translate_selection_pinned_only')}
+                                    </span>
+                                    <Switch
+                                        size='sm'
+                                        aria-label={t('config.general.auto_translate_selection_pinned_only')}
+                                        isDisabled={!autoTranslateSelection}
+                                        isSelected={autoTranslatePinnedOnly}
+                                        onValueChange={setAutoTranslatePinnedOnly}
+                                    />
+                                </div>
+                            </div>
+                        )}
                 </CardBody>
             </Card>
             <Card className='mb-[10px]'>

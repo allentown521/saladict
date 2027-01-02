@@ -2,7 +2,7 @@ use crate::utils;
 use crate::window::{self, THUMB_WIN_NAME};
 
 use parking_lot::Mutex;
-use crate::config::{get, set};
+use crate::config::get;
 use mouce::{Mouse, MouseActions};
 use tauri::{LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State};
 use log::info;
@@ -10,10 +10,19 @@ use crate::APP;
 
 pub static CPU_VENDOR: Mutex<String> = Mutex::new(String::new());
 pub static SELECTED_TEXT: Mutex<String> = Mutex::new(String::new());
+static PRESS_POSITION: Mutex<Option<(i32, i32)>> = Mutex::new(None);
 pub static PREVIOUS_PRESS_TIME: Mutex<u128> = Mutex::new(0);
 pub static PREVIOUS_RELEASE_TIME: Mutex<u128> = Mutex::new(0);
 pub static PREVIOUS_RELEASE_POSITION: Mutex<(i32, i32)> = Mutex::new((0, 0));
 pub static RELEASE_THREAD_ID: Mutex<u32> = Mutex::new(0);
+
+fn auto_translate_enabled() -> bool {
+    get("auto_translate_selection").and_then(|value| value.as_bool()).unwrap_or(false)
+}
+
+fn show_selection_icon_enabled() -> bool {
+    get("show_icon_when_text_is_selected").and_then(|value| value.as_bool()).unwrap_or(false)
+}
 
 // https://github.com/openai-translator/openai-translator/blob/main/src-tauri/src/windows.rs
 pub fn bind_mouse_hook() {
@@ -35,11 +44,15 @@ pub fn bind_mouse_hook() {
     std::thread::spawn(|| {
         let mut mouse_manager = Mouse::new();
         let hook_result = mouse_manager.hook(Box::new(|event| {
-            let always_show_icons = get("show_icon_when_text_is_selected").map_or(false, |v| v.as_bool().unwrap());
+            let show_icon = show_selection_icon_enabled();
+            let auto_translate = auto_translate_enabled();
             match event {
                 mouce::common::MouseEvent::Press(mouce::common::MouseButton::Left) => {
-                    if !always_show_icons {
+                    if !show_icon && !auto_translate {
                         return;
+                    }
+                    if auto_translate {
+                        *PRESS_POSITION.lock() = window::get_mouse_location().ok();
                     }
                     let current_press_time = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
@@ -48,7 +61,8 @@ pub fn bind_mouse_hook() {
                     *PREVIOUS_PRESS_TIME.lock() = current_press_time;
                 }
                 mouce::common::MouseEvent::Release(mouce::common::MouseButton::Left) => {
-                    if !always_show_icons {
+                    let press_position = PRESS_POSITION.lock().take();
+                    if !show_icon && !auto_translate {
                         window::delete_thumb();
                         return;
                     }
@@ -57,7 +71,9 @@ pub fn bind_mouse_hook() {
                         .unwrap()
                         .as_millis();
                     let mut is_text_selected_event = false;
-                    let (x, y): (i32, i32) = window::get_mouse_location().unwrap();
+                    let Ok((x, y)) = window::get_mouse_location() else {
+                        return;
+                    };
                     let (prev_release_x, prev_release_y) = { *PREVIOUS_RELEASE_POSITION.lock() };
                     {
                         *PREVIOUS_RELEASE_POSITION.lock() = (x, y);
@@ -79,6 +95,13 @@ pub fn bind_mouse_hook() {
                         current_release_time - previous_release_time < 700 && mouse_distance < 10.0;
                     if is_pressed && pressed_time > 300 && mouse_distance > 20.0 {
                         is_text_selected_event = true;
+                    }
+                    if auto_translate && is_pressed {
+                        if let Some((press_x, press_y)) = press_position {
+                            let dx = f64::from(x) - f64::from(press_x);
+                            let dy = f64::from(y) - f64::from(press_y);
+                            is_text_selected_event |= dx.hypot(dy) > 4.0;
+                        }
                     }
                     if previous_release_time != 0 && is_double_click {
                         is_text_selected_event = true;
@@ -144,10 +167,10 @@ pub fn bind_mouse_hook() {
                     }
 
                     if !is_click_on_thumb {
-                        if RELEASE_THREAD_ID.is_locked() {
-                            return;
-                        }
                         std::thread::spawn(move || {
+                            let Some(_lock) = RELEASE_THREAD_ID.try_lock() else {
+                                return;
+                            };
                             // Add a small delay for double click to let other apps handle the event first
                             if is_double_click {
                                 std::thread::sleep(std::time::Duration::from_millis(100));
@@ -162,12 +185,27 @@ pub fn bind_mouse_hook() {
                                 }
                             }
 
-                            let _lock = RELEASE_THREAD_ID.lock();
                             let selected_text = selection::get_text();
-                            if !selected_text.is_empty() {
-                                {
-                                    *SELECTED_TEXT.lock() = selected_text;
-                                }
+                            if selected_text.trim().is_empty() {
+                                window::close_thumb();
+                                return;
+                            }
+
+                            let pinned_only = get("auto_translate_selection_pinned_only")
+                                .and_then(|value| value.as_bool())
+                                .unwrap_or(true);
+                            let pinned_window = window::pinned_translation_window();
+                            let selecting_in_panel = APP.get()
+                                .and_then(|app| app.get_window("translate"))
+                                .map_or(false, |panel| panel.is_focused().unwrap_or(false));
+
+                            if auto_translate_enabled() && !selecting_in_panel
+                                && (!pinned_only || pinned_window.is_some())
+                            {
+                                window::close_thumb();
+                                window::auto_translate_selection(&selected_text, pinned_window);
+                            } else if show_selection_icon_enabled() {
+                                *SELECTED_TEXT.lock() = selected_text;
                                 window::show_thumb(x, y);
                             } else {
                                 window::close_thumb();

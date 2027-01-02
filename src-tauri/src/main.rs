@@ -41,7 +41,15 @@ use window::updater_window;
 pub static APP: OnceCell<tauri::AppHandle> = OnceCell::new();
 
 // Text to be translated
-pub struct StringWrapper(pub Mutex<String>);
+pub struct TranslationRequestState(pub Mutex<TranslationRequest>);
+
+#[derive(Clone, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslationRequest {
+    pub text: String,
+    pub automatic: bool,
+    pub keep_focus: bool,
+}
 
 fn main() {
     tauri::Builder::default()
@@ -97,7 +105,7 @@ fn main() {
                     app.set_activation_policy(tauri::ActivationPolicy::Regular);
                 }
             }
-            app.manage(StringWrapper(Mutex::new("".to_string())));
+            app.manage(TranslationRequestState(Mutex::new(TranslationRequest::default())));
             // Update Tray Menu
             update_tray(app.app_handle(), "".to_string(), "".to_string());
             // Start http server
@@ -144,6 +152,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             reload_store,
             get_text,
+            window::set_translation_pinned,
             cut_image,
             get_base64,
             copy_img,

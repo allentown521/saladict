@@ -1,7 +1,8 @@
 use std::fs;
 use crate::config::get;
 use crate::config::set;
-use crate::StringWrapper;
+use crate::{TranslationRequest, TranslationRequestState};
+use std::sync::atomic::{AtomicBool, Ordering};
 use crate::APP;
 use dirs::cache_dir;
 use log::{info, warn};
@@ -130,6 +131,60 @@ pub fn config_window() {
     window.center().unwrap();
 }
 
+static TRANSLATION_PINNED: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+pub fn set_translation_pinned(window: Window, pinned: bool) -> Result<(), String> {
+    if window.label() != "translate" {
+        return Err("Expected the translation window".into());
+    }
+    window.set_always_on_top(pinned).map_err(|err| err.to_string())?;
+    TRANSLATION_PINNED.store(pinned, Ordering::Relaxed);
+    Ok(())
+}
+
+pub fn pinned_translation_window() -> Option<Window> {
+    let window = APP.get()?.get_window("translate")?;
+    if TRANSLATION_PINNED.load(Ordering::Relaxed)
+        && window.is_visible().unwrap_or(false)
+        && !window.is_minimized().unwrap_or(false)
+    {
+        Some(window)
+    } else {
+        None
+    }
+}
+
+fn save_translation_request(request: TranslationRequest) {
+    let state = APP.get().unwrap().state::<TranslationRequestState>();
+    *state.0.lock().unwrap() = request;
+}
+
+fn save_manual_text(text: &str) {
+    save_translation_request(TranslationRequest {
+        text: text.to_owned(),
+        ..Default::default()
+    });
+}
+
+pub fn auto_translate_selection(text: &str, pinned_window: Option<Window>) {
+    let request = TranslationRequest {
+        text: text.to_owned(),
+        automatic: true,
+        keep_focus: pinned_window.is_some(),
+    };
+    save_translation_request(request.clone());
+    let existing = APP.get().unwrap().get_window("translate").is_some();
+    let window = pinned_window.unwrap_or_else(translate_window);
+    // A new panel reads the saved request when its settings are loaded.
+    if !existing {
+        return;
+    }
+    if let Err(err) = window.emit("automatic_selection", request) {
+        warn!("Could not send automatic selection: {}", err);
+    }
+}
+
 pub fn translate_window() -> Window {
     use mouse_position::mouse_position::{Mouse, Position};
     // Mouse physical position
@@ -144,6 +199,7 @@ pub fn translate_window() -> Window {
     if exists {
         return window;
     }
+    TRANSLATION_PINNED.store(false, Ordering::Relaxed);
     window.set_skip_taskbar(true).unwrap();
     // Get Translate Window Size
     let width = match get("translate_window_width") {
@@ -236,10 +292,7 @@ pub fn selection_translate() {
     // Get Selected Text
     let text = get_text();
     if !text.trim().is_empty() {
-        let app_handle = APP.get().unwrap();
-        // Write into State
-        let state: tauri::State<StringWrapper> = app_handle.state();
-        state.0.lock().unwrap().replace_range(.., &text);
+        save_manual_text(&text);
     }
 
     let window = translate_window();
@@ -247,14 +300,7 @@ pub fn selection_translate() {
 }
 
 pub fn input_translate() {
-    let app_handle = APP.get().unwrap();
-    // Clear State
-    let state: tauri::State<StringWrapper> = app_handle.state();
-    state
-        .0
-        .lock()
-        .unwrap()
-        .replace_range(.., "[INPUT_TRANSLATE]");
+    save_manual_text("[INPUT_TRANSLATE]");
     let window = translate_window();
     let position_type = match get("translate_window_position") {
         Some(v) => v.as_str().unwrap().to_string(),
@@ -268,22 +314,13 @@ pub fn input_translate() {
 }
 
 pub fn text_translate(text: String) {
-    let app_handle = APP.get().unwrap();
-    // Clear State
-    let state: tauri::State<StringWrapper> = app_handle.state();
-    state.0.lock().unwrap().replace_range(.., &text);
+    save_manual_text(&text);
     let window = translate_window();
     window.emit("new_text", text).unwrap();
 }
 
 pub fn image_translate() {
-    let app_handle = APP.get().unwrap();
-    let state: tauri::State<StringWrapper> = app_handle.state();
-    state
-        .0
-        .lock()
-        .unwrap()
-        .replace_range(.., "[IMAGE_TRANSLATE]");
+    save_manual_text("[IMAGE_TRANSLATE]");
     let window = translate_window();
     window.emit("new_text", "[IMAGE_TRANSLATE]").unwrap();
 }

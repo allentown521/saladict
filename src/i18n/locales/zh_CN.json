@@ -51,6 +51,8 @@
                 "auto_start": "开机时启动应用",
                 "hide_dock_icon": "隐藏 Dock 栏中的图标",
                 "show_icon_when_text_is_selected": "当文本被选中时显示翻译图标",
+                "auto_translate_selection": "光标选词后自动弹出划词翻译窗口并翻译",
+                "auto_translate_selection_pinned_only": "只有当翻译窗口固定时才生效",
                 "show_icon_when_text_is_selected_tip": "这是一个实验性功能，更推荐使用 PopClip、SnipDo",
                 "check_update": "启动时检查更新",
                 "server_port": "监听端口",

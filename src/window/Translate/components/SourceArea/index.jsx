@@ -50,22 +50,24 @@ export default function SourceArea(props) {
     const speak = useVoice();
     const [revertEnter] = useConfig('translate_revert_enter', false);
 
-    const handleNewText = async (text) => {
+    const handleNewText = async (text, { automatic = false, keepFocus = false } = {}) => {
         text = text.trim();
-        if (hideWindow) {
-            appWindow.hide();
-        } else {
-            appWindow.show();
-            appWindow.setFocus();
+        if (!keepFocus) {
+            if (hideWindow && !automatic) {
+                appWindow.hide();
+            } else {
+                appWindow.show();
+                appWindow.setFocus();
+            }
         }
         // 清空检测语言
         setDetectLanguage('');
-        if (text === '[INPUT_TRANSLATE]') {
+        if (!automatic && text === '[INPUT_TRANSLATE]') {
             setWindowType('[INPUT_TRANSLATE]');
             appWindow.show();
             appWindow.setFocus();
             setSourceText('', true);
-        } else if (text === '[IMAGE_TRANSLATE]') {
+        } else if (!automatic && text === '[IMAGE_TRANSLATE]') {
             setWindowType('[IMAGE_TRANSLATE]');
             const base64 = await invoke('get_base64');
             const serviceInstanceKey = recognizeServiceList[0];
@@ -153,7 +155,7 @@ export default function SourceArea(props) {
             } else {
                 newText = text.trim();
             }
-            if (incrementalTranslate) {
+            if (incrementalTranslate && !automatic) {
                 setSourceText((old) => {
                     return old + ' ' + newText;
                 });
@@ -229,6 +231,18 @@ export default function SourceArea(props) {
         }
     }, [hideWindow]);
 
+    const automaticSelectionHandler = useRef();
+    automaticSelectionHandler.current = (request) => handleNewText(request.text, request);
+
+    useEffect(() => {
+        const unlistenSelection = listen('automatic_selection', ({ payload }) => {
+            automaticSelectionHandler.current(payload);
+        });
+        return () => {
+            unlistenSelection.then((unlisten) => unlisten());
+        };
+    }, []);
+
     useEffect(() => {
         if (ttsServiceList && getServiceSouceType(ttsServiceList[0]) === ServiceSourceType.PLUGIN) {
             readTextFile(`plugins/tts/${getServiceName(ttsServiceList[0])}/info.json`, {
@@ -247,8 +261,8 @@ export default function SourceArea(props) {
             recognizeServiceList !== null &&
             hideWindow !== null
         ) {
-            invoke('get_text').then((v) => {
-                handleNewText(v);
+            invoke('get_text').then((request) => {
+                handleNewText(request.text, request);
             });
         }
     }, [deleteNewline, incrementalTranslate, recognizeLanguage, recognizeServiceList, hideWindow]);

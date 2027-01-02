@@ -7,6 +7,7 @@ import { Spacer, Button } from '@nextui-org/react';
 import { AiFillCloseCircle } from 'react-icons/ai';
 import React, { useState, useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api';
 import { BsPinFill } from 'react-icons/bs';
 
 import LanguageArea from './components/LanguageArea';
@@ -243,15 +244,15 @@ export default function Translate() {
                         variant='flat'
                         disableAnimation
                         className='my-auto bg-transparent'
-                        onPress={() => {
+                        onPress={async () => {
+                            await invoke('set_translation_pinned', { pinned: !pined });
                             if (pined) {
                                 if (closeOnBlur) {
                                     unlisten = listenBlur();
                                 }
-                                appWindow.setAlwaysOnTop(false);
                             } else {
                                 unlistenBlur();
-                                appWindow.setAlwaysOnTop(true);
+                                clearTimeout(blurTimeout);
                             }
                             setPined(!pined);
                         }}
